@@ -1,0 +1,18 @@
+[Unit]
+Description=FROGE Cyber Defensive Telemetry Connector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=froge-connector
+WorkingDirectory=/opt/froge-cyber-connector
+ExecStart=/opt/froge-cyber-connector/.venv/bin/python -m src.main run --config /etc/froge-connector/config.yaml
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/froge-connector
+
+[Install]
+WantedBy=multi-user.target

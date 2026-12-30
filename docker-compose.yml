@@ -1,0 +1,113 @@
+# FROGÉ CYBER — Production Docker Compose Stack
+# Private internal network keeps PostgreSQL and Redis unexposed externally.
+# Only Nginx reverse proxy exposes HTTP/HTTPS ports.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: froge_cyber
+      POSTGRES_USER: froge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME_STRONG_PASSWORD}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - froge_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U froge -d froge_cyber"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - froge_internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://froge:${POSTGRES_PASSWORD:-CHANGE_ME_STRONG_PASSWORD}@postgres:5432/froge_cyber
+      REDIS_URL: redis://redis:6379/0
+      ENABLE_EMBEDDED_WORKER: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - froge_backups:/app/backups
+      - froge_evidence:/app/data/evidence
+    networks:
+      - froge_internal
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://froge:${POSTGRES_PASSWORD:-CHANGE_ME_STRONG_PASSWORD}@postgres:5432/froge_cyber
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    networks:
+      - froge_internal
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /web
+    volumes:
+      - .:/web
+    command: sh -c "npm ci && npm run build"
+    networks:
+      - froge_internal
+
+  proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./dist:/usr/share/nginx/html:ro
+      - ./certs:/etc/nginx/certs:ro
+    depends_on:
+      backend:
+        condition: service_started
+    networks:
+      - froge_internal
+
+volumes:
+  pg_data:
+  redis_data:
+  froge_backups:
+  froge_evidence:
+
+networks:
+  froge_internal:
+    driver: bridge

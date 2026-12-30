@@ -1,0 +1,21 @@
+# FROGÉ Cyber Connector Configuration Template
+# Never place enrollment tokens in version control.
+
+backend_url: "https://froge.example.com"
+organization_id: "org_REPLACE_ME"
+verify_tls: true
+ca_bundle_path: ""
+
+# Local state & encrypted offline buffer directory
+state_dir: "./connector-state"
+heartbeat_interval_seconds: 30
+flush_interval_seconds: 15
+max_buffer_events: 10000
+
+# Strictly read-only, declarative telemetry policy (remote shell is permanently forbidden)
+telemetry_policy:
+  collect_system_health: true
+  collect_auth_logs: false
+  collect_audit_events: false
+  collect_app_security_logs: false
+  log_paths: []
